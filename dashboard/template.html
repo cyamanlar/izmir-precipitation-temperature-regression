@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rain and Temperature Regression</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool, precise like a lab notebook
+   IDEA a regression workbench: the scatter plot is the bench, every knob changes it live
+   PICTURE large scatter of April rain vs temperature with fitted line, residual sticks, squares and confidence bands
+   COLOUR Aegean deep blue ground band, white paper, rain blue points, sun orange line, coral residuals
+   TYPE Hanken Grotesk for titles and figures + Inter for text
+   LAYOUT laptop: title band, then chart (2/3) beside controls and live stats (1/3); phone: title, chart, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1620);--paper:light-dark(#f4f8fb,#122230);--ink:light-dark(#0d1b26,#e8f0f6);--mute:light-dark(#546673,#93a7b6);--line:light-dark(#d5e0e8,#24384a);--sea:#0b3a5b;--rain:light-dark(#1f78b4,#5fb0ea);--sun:#f08a24;--coral:light-dark(#d6455d,#ff7a8e);--band1:light-dark(rgba(240,138,36,.28),rgba(240,138,36,.30));--band2:light-dark(rgba(31,120,180,.12),rgba(95,176,234,.14))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Hanken Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding:clamp(22px,3.4vw,44px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--sea);color:#fff}
+.top h1{font-size:clamp(30px,4.4vw,48px);font-weight:700;text-wrap:balance;max-width:22ch}
+.top p{margin:10px 0 0;color:#cfe3f2;max-width:70ch}
+.find{margin-top:14px;font-size:18px;color:#fff}
+.find b{color:#ffc27a}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.tabs button{background:transparent;color:#fff;border:1px solid #6d93b0;border-radius:999px;padding:10px 18px;font:500 15px Inter,sans-serif;cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{background:#fff;color:var(--sea);border-color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px}
+.fig{position:relative;min-height:440px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.panel h3{font-size:17px;margin-bottom:10px}
+.ctl{margin-bottom:14px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500}
+.ctl label output{font-variant-numeric:tabular-nums;color:var(--rain);white-space:nowrap}
+.ctl small{display:block;color:var(--mute);font-size:13px;line-height:1.4;margin-top:2px}
+input[type=range]{width:100%;accent-color:var(--sun);height:32px}
+select{font:16px Inter,sans-serif;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.chk label{display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--rain)}
+.btn{font:500 14px Inter,sans-serif;padding:9px 14px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--rain)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:18px 0 4px}
+.kpi{border-top:3px solid var(--line);padding-top:8px}
+.kpi .big{font-size:clamp(26px,3vw,34px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{display:block;font-size:13px;color:var(--mute)}
+.kpi.hot{border-color:var(--sun)}
+.verdict{margin:10px 0 0;padding:10px 12px;border-radius:8px;font-size:15px}
+.ok{background:light-dark(#e5f4ea,#16301f)}
+.no{background:light-dark(#fdeceb,#3a1a1d)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:24px}
+h2{font-size:clamp(22px,2.4vw,28px);margin-bottom:10px}
+.decomp{display:flex;height:34px;border-radius:6px;overflow:hidden;margin:10px 0 6px}
+.decomp div{display:flex;align-items:center;padding:0 8px;color:#fff;font-size:13px;white-space:nowrap;overflow:hidden}
+.months{display:grid;gap:4px}
+.mrow{display:grid;grid-template-columns:3em minmax(0,1fr) 4.2em;align-items:center;gap:8px;font-size:13px;cursor:pointer;border-radius:4px;padding:2px 4px;border:0;background:none;color:var(--ink);font-family:Inter,sans-serif;text-align:left;min-height:28px}
+.mrow:hover{background:var(--paper)}
+.mrow.on{background:var(--paper);outline:1px solid var(--sun)}
+.track{position:relative;height:12px;background:var(--paper)}
+.track .mid{position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--mute)}
+.track .bar{position:absolute;top:0;bottom:0}
+.track .crit{position:absolute;top:-3px;bottom:-3px;border-left:1px dashed var(--coral)}
+.mrow .v{text-align:right;font-variant-numeric:tabular-nums}
+.learn{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:16px;margin-top:8px}
+.learn div{border-top:1px solid var(--line);padding-top:10px}
+.learn h3{font-size:17px;margin-bottom:4px}
+.learn p{margin:0;font-size:15px;color:var(--mute)}
+.learn p b{color:var(--ink)}
+.formula{font-family:"Hanken Grotesk",serif;font-size:15px;color:var(--ink);background:var(--paper);padding:2px 6px;border-radius:4px;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+footer a{color:var(--rain)}
+.hide{display:none!important}
+@media(max-width:900px){.grid,.two{grid-template-columns:minmax(0,1fr)}.fig{min-height:380px}}
+@media(max-width:600px){.fig{min-height:320px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:no-preference){.fig line.res,.fig rect.sq{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1 id="title">Do wetter Aprils run cooler in İzmir?</h1>
+  <p>An interactive simple linear regression workbench. Monthly total precipitation (X) and monthly mean air temperature (Y) at İzmir/Güzelyalı, Türkiye (WMO 17220), from NOAA GHCN-Monthly v4. Change the month, the period, the confidence level, drop points or draw your own line, and watch every statistic respond.</p>
+  <div class="find" id="finding"></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-data" aria-selected="true">İzmir data</button>
+    <button role="tab" id="tab-line" aria-selected="false">Fit the line yourself</button>
+    <button role="tab" id="tab-sim" aria-selected="false">Simulation lab</button>
+  </div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="grid">
+    <div>
+      <div class="fig" id="fig"><svg id="plot" role="img" aria-label="Scatter plot with regression line"></svg></div>
+      <div class="legend">
+        <span><i style="background:var(--rain)"></i>observation (click to exclude)</span>
+        <span><i style="background:var(--sun)"></i>least-squares line</span>
+        <span><i style="background:var(--band1)"></i>confidence band, mean μ<sub>Y|x</sub></span>
+        <span><i style="background:var(--band2)"></i>prediction band, single ŷ</span>
+        <span><i style="background:var(--coral)"></i>residual e = y − ŷ</span>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div id="verdict"></div>
+    </div>
+
+    <aside class="panel">
+      <div id="ctl-data">
+        <h3>Data</h3>
+        <div class="ctl"><label for="month">Month</label>
+          <select id="month"></select></div>
+        <div class="row2">
+          <div class="ctl"><label for="y0">From <output id="y0o"></output></label><input type="range" id="y0" min="1929" max="2025" value="1991"></div>
+          <div class="ctl"><label for="y1">To <output id="y1o"></output></label><input type="range" id="y1" min="1929" max="2025" value="2020"></div>
+        </div>
+        <div class="chk" style="margin-bottom:12px"><button class="btn" id="p9120">1991–2020 normal</button><button class="btn" id="p6190">1961–1990</button><button class="btn" id="pall">All years</button></div>
+      </div>
+      <div id="ctl-line" class="hide">
+        <h3>Your line ŷ = a + b·x</h3>
+        <div class="ctl"><label for="ma">Intercept a <output id="mao"></output></label><input type="range" id="ma" min="10" max="25" step="0.05" value="16.5"><small>Where the line meets x = 0 (a dry month).</small></div>
+        <div class="ctl"><label for="mb">Slope b <output id="mbo"></output></label><input type="range" id="mb" min="-0.1" max="0.06" step="0.0005" value="0"><small>°C change per 1 mm of extra rain.</small></div>
+        <div id="sse-cmp" class="verdict"></div>
+        <div class="chk" style="margin-top:10px"><button class="btn" id="snap">Snap to least squares</button><button class="btn" id="flat">Flat line at ȳ</button></div>
+      </div>
+      <div id="ctl-sim" class="hide">
+        <h3>Simulated sample</h3>
+        <div class="ctl"><label for="sn">Sample size N <output id="sno"></output></label><input type="range" id="sn" min="5" max="200" value="30"></div>
+        <div class="ctl"><label for="sb">True slope β (°C/mm) <output id="sbo"></output></label><input type="range" id="sb" min="-0.06" max="0.06" step="0.002" value="-0.02"></div>
+        <div class="ctl"><label for="ss">Noise σ (°C) <output id="sso"></output></label><input type="range" id="ss" min="0.1" max="3" step="0.05" value="1.4"><small>True line: y = 17.4 + βx + noise, x between 0 and 130 mm.</small></div>
+        <div class="chk"><label><input type="checkbox" id="sout"> Add one outlier</label><button class="btn" id="redraw">New random sample</button></div>
+        <div class="ctl" id="outctl"><label for="sox">Outlier at x <output id="soxo"></output></label><input type="range" id="sox" min="0" max="200" value="180"><label for="soy">and y <output id="soyo"></output></label><input type="range" id="soy" min="8" max="26" step="0.1" value="22"></div>
+      </div>
+
+      <h3 style="margin-top:6px">Test settings</h3>
+      <div class="ctl"><label for="alpha">Significance level α <output id="alphao"></output></label>
+        <select id="alpha"><option value="0.10">0.10 (90% confidence)</option><option value="0.05" selected>0.05 (95% confidence)</option><option value="0.01">0.01 (99% confidence)</option></select></div>
+      <div class="chk">
+        <label><input type="checkbox" id="showres" checked> residuals</label>
+        <label><input type="checkbox" id="showsq"> squared errors</label>
+        <label><input type="checkbox" id="showcb" checked> mean band</label>
+        <label><input type="checkbox" id="showpb" checked> prediction band</label>
+      </div>
+      <p class="note" id="excl"></p>
+      <button class="btn" id="reset">Reset everything</button>
+    </aside>
+  </div>
+
+  <div class="two">
+    <section>
+      <h2 id="anova-h">Where the variation goes</h2>
+      <div class="decomp" id="decomp"></div>
+      <div class="scroll"><table id="anova"></table></div>
+      <h2 style="margin-top:22px">Coefficients and tests</h2>
+      <div class="scroll"><table id="coef"></table></div>
+    </section>
+    <section id="msec">
+      <h2>Correlation month by month</h2>
+      <p class="note" style="margin-top:0">r between rain and temperature for each calendar month in the selected period. Bars past the dashed lines are significant at the chosen α. Click a month to load it.</p>
+      <div class="months" id="months"></div>
+    </section>
+  </div>
+
+  <section style="margin-top:28px">
+    <h2>What each parameter does</h2>
+    <div class="learn" id="learn"></div>
+  </section>
+</div></main>
+
+<footer class="band"><div class="wrap">
+  Data: NOAA National Centers for Environmental Information, GHCN-Monthly v4. Temperature (unadjusted, QCU): <a href="https://www.ncei.noaa.gov/pub/data/ghcn/v4/">ncei.noaa.gov/pub/data/ghcn/v4</a>. Precipitation: <a href="https://www.ncei.noaa.gov/data/ghcnm/v4/precipitation/access/TUM00017220.csv">TUM00017220.csv</a>. Original measurements by the Turkish State Meteorological Service (MGM). Values with quality or missing-day flags are excluded. Standard deviations use the divisor N; the error variance uses N − 2.
+</div></footer>
+
+<script>
+{
+const RAW = __DATA__;
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const FULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 3) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- distributions ---------- */
+function lgamma(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];let y=x,t=x+5.5;t-=(x+0.5)*Math.log(t);let s=1.000000000190015;for(const k of c)s+=k/++y;return -t+Math.log(2.5066282746310005*s/x)}
+function betacf(a,b,x){let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<1e-30)d=1e-30;d=1/d;let h=d;for(let m=1;m<=300;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;h*=d*c;aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-12)break}return h}
+function ibeta(x,a,b){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));return x<(a+1)/(a+b+2)?bt*betacf(a,b,x)/a:1-bt*betacf(b,a,1-x)/b}
+const pT = (t, v) => ibeta(v / (v + t * t), v / 2, 0.5);              // two-sided p
+const pF = (F, v1, v2) => ibeta(v2 / (v2 + v1 * F), v2 / 2, v1 / 2);
+function tCrit(alpha, v){let lo=0,hi=1000;for(let i=0;i<200;i++){const m=(lo+hi)/2;pT(m,v)>alpha?lo=m:hi=m}return (lo+hi)/2}
+
+/* ---------- regression ---------- */
+function fit(P, alpha){
+  const N = P.length; if (N < 3) return null;
+  let sx=0,sy=0; for(const p of P){sx+=p.x;sy+=p.y}
+  const xb=sx/N, yb=sy/N; let Sxx=0,Syy=0,Sxy=0;
+  for(const p of P){const dx=p.x-xb,dy=p.y-yb;Sxx+=dx*dx;Syy+=dy*dy;Sxy+=dx*dy}
+  if (Sxx === 0 || Syy === 0) return null;
+  const b=Sxy/Sxx, a=yb-b*xb, r=Sxy/Math.sqrt(Sxx*Syy), v=N-2;
+  const SST=Syy, SSR=b*b*Sxx, SSE=Math.max(SST-SSR,1e-12), Se2=SSE/v, Se=Math.sqrt(Se2);
+  const Sb=Math.sqrt(Se2/Sxx), Sa=Se*Math.sqrt(1/N+xb*xb/Sxx);
+  const tr=r*Math.sqrt(v)/Math.sqrt(Math.max(1-r*r,1e-15)), tc=tCrit(alpha,v);
+  const F=SSR/1/(SSE/v);
+  return {N,xb,yb,Sx:Math.sqrt(Sxx/N),Sy:Math.sqrt(Syy/N),Sxx,b,a,r,v,SST,SSR,SSE,Se2,Se,Sb,Sa,tr,tb:b/Sb,ta:a/Sa,
+          tc,p:pT(tr,v),pa:pT(a/Sa,v),F,pF:pF(F,1,v),Fc:tc*tc,rc:tc/Math.sqrt(v+tc*tc),alpha};
+}
+
+/* ---------- state ---------- */
+const DEF = {mode:"data",month:4,y0:1991,y1:2020,alpha:0.05,excl:[],ma:16.5,mb:0,sn:30,sb:-0.02,ss:1.4,seed:7,sout:false,sox:180,soy:22,res:true,sq:false,cb:true,pb:true};
+let S = structuredClone(DEF);
+try { const saved = JSON.parse(localStorage.getItem("regbench") || "null"); if (saved) S = Object.assign(S, saved); } catch (e) {}
+const save = () => { try { localStorage.setItem("regbench", JSON.stringify(S)); } catch (e) {} };
+
+function rng(seed){let s=seed%2147483647||1;return()=>(s=s*16807%2147483647)/2147483647}
+function simPoints(){const u=rng(S.seed);const pts=[];for(let i=0;i<S.sn;i++){const x=130*Math.pow(u(),1.3);const g=Math.sqrt(-2*Math.log(u()+1e-12))*Math.cos(2*Math.PI*u());pts.push({x,y:17.4+S.sb*x+S.ss*g,id:"s"+i,label:"simulated #"+(i+1)})}if(S.sout)pts.push({x:+S.sox,y:+S.soy,id:"out",label:"outlier",out:true});return pts}
+function dataPoints(month){return RAW.filter(r=>r[1]===month&&r[0]>=Math.min(S.y0,S.y1)&&r[0]<=Math.max(S.y0,S.y1)).map(r=>({x:r[2],y:r[3],id:"d"+r[0],label:MONTHS[month-1]+" "+r[0]}))}
+function points(){return S.mode==="sim"?simPoints():dataPoints(S.month)}
+
+/* ---------- chart ---------- */
+const svg = $("plot");
+function draw(){
+  const all = points(), used = all.filter(p=>!S.excl.includes(p.id)), R = fit(used, S.alpha);
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+  const m = {l: 52, r: 16, t: 16, b: 44}, small = W < 520;
+  let xmax = Math.max(10, ...all.map(p=>p.x)) * 1.05, ymin = Math.min(...all.map(p=>p.y)), ymax = Math.max(...all.map(p=>p.y));
+  if (R) { const hp = R.tc*R.Se*Math.sqrt(1+1/R.N+(0-R.xb)**2/R.Sxx); ymin = Math.min(ymin, R.a - hp, R.a + R.b*xmax - hp); ymax = Math.max(ymax, R.a + hp, R.a + R.b*xmax + hp); }
+  const pad = (ymax - ymin) * 0.06 || 1; ymin -= pad; ymax += pad;
+  const X = x => m.l + x / xmax * (W - m.l - m.r), Y = y => H - m.b - (y - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  const nice = (lo, hi, n) => { const st = Math.pow(10, Math.floor(Math.log10((hi - lo) / n))); const s = [1,2,5,10].map(k=>k*st).find(k => (hi - lo) / k <= n); const out = []; for (let v = Math.ceil(lo / s) * s; v <= hi; v += s) out.push(+v.toFixed(6)); return out; };
+  let g = "";
+  for (const v of nice(0, xmax, small ? 4 : 8)) g += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)"/><text x="${X(v)}" y="${H-m.b+18}" text-anchor="middle">${v}</text>`;
+  for (const v of nice(ymin, ymax, small ? 4 : 7)) g += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  g += `<text x="${(m.l+W-m.r)/2}" y="${H-6}" text-anchor="middle">${small?"Precipitation (mm)":"X: monthly total precipitation (mm)"}</text>`;
+  g += `<text transform="translate(14 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle">${small?"Temp. (°C)":"Y: monthly mean temperature (°C)"}</text>`;
+  if (R) {
+    const xs = Array.from({length: 61}, (_, i) => i / 60 * xmax);
+    const band = (k) => { const up = xs.map(x => [X(x), Y(R.a + R.b*x + R.tc*R.Se*Math.sqrt(k+1/R.N+(x-R.xb)**2/R.Sxx))]); const dn = xs.map(x => [X(x), Y(R.a + R.b*x - R.tc*R.Se*Math.sqrt(k+1/R.N+(x-R.xb)**2/R.Sxx))]).reverse(); return "M" + up.concat(dn).map(p => p.join(",")).join("L") + "Z"; };
+    if (S.pb) g += `<path d="${band(1)}" fill="var(--band2)"/>`;
+    if (S.cb) g += `<path d="${band(0)}" fill="var(--band1)"/>`;
+    g += `<line x1="${X(R.xb)}" x2="${X(R.xb)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="${X(R.xb)+5}" y="${m.t+14}">x̄</text>`;
+  }
+  const la = S.mode === "line" ? +S.ma : R && R.a, lb = S.mode === "line" ? +S.mb : R && R.b;
+  if (la != null) {
+    for (const p of used) {
+      const yh = la + lb * p.x, x = X(p.x);
+      if (S.sq) { const s = Math.abs(Y(p.y) - Y(yh)); g += `<rect class="sq" x="${p.y>yh?x:x-s}" y="${Math.min(Y(p.y),Y(yh))}" width="${s}" height="${s}" fill="var(--coral)" opacity=".13" stroke="var(--coral)" stroke-opacity=".4"/>`; }
+      if (S.res) g += `<line class="res" x1="${x}" x2="${x}" y1="${Y(p.y)}" y2="${Y(yh)}" stroke="var(--coral)" stroke-width="1.5"/>`;
+    }
+    if (S.mode === "line" && R) g += `<line x1="${X(0)}" x2="${X(xmax)}" y1="${Y(R.a)}" y2="${Y(R.a+R.b*xmax)}" stroke="var(--sun)" stroke-width="2" stroke-dasharray="6 5" opacity=".7"/>`;
+    g += `<line x1="${X(0)}" x2="${X(xmax)}" y1="${Y(la)}" y2="${Y(la+lb*xmax)}" stroke="${S.mode==="line"?"var(--ink)":"var(--sun)"}" stroke-width="3"/>`;
+  }
+  for (const p of all) {
+    const ex = S.excl.includes(p.id);
+    g += `<circle data-id="${esc(p.id)}" cx="${X(p.x)}" cy="${Y(p.y)}" r="${small?6:7}" fill="${ex?"none":p.out?"var(--coral)":"var(--rain)"}" stroke="${ex?"var(--mute)":"var(--paper)"}" stroke-width="1.5" stroke-dasharray="${ex?"2 2":""}" style="cursor:pointer"><title>${esc(p.label)}: ${p.x} mm, ${p.y.toFixed(2)} °C${ex?" (excluded)":""}</title></circle>`;
+  }
+  if (!R) g += `<text x="${W/2}" y="${H/2}" text-anchor="middle" style="font-size:15px">Need at least 3 points with some spread to fit a line.</text>`;
+  svg.innerHTML = g;
+  return R;
+}
+const ro = new ResizeObserver(() => update(false)); ro.observe($("fig"));
+svg.addEventListener("click", e => { const id = e.target.dataset && e.target.dataset.id; if (!id) return; S.excl = S.excl.includes(id) ? S.excl.filter(k => k !== id) : S.excl.concat(id); update(); });
+
+/* ---------- panels ---------- */
+function kpis(R){
+  if (!R) { $("kpis").innerHTML = ""; $("verdict").innerHTML = ""; return; }
+  const k = [["r","r<sub>xy</sub>",fmt(R.r,3),"Pearson correlation"],["b","slope b",fmt(R.b,4),"°C per mm"],["R2","R²",(R.SSR/R.SST*100).toFixed(1)+"%","variance explained"],["t","t = r√(N−2)/√(1−r²)",fmt(R.tr,2),"critical ±"+R.tc.toFixed(3)],["N","N",R.N,"pairs used"]];
+  $("kpis").innerHTML = k.map(([id,l,v,s]) => `<div class="kpi ${id==="r"?"hot":""}"><span>${l}</span><div class="big">${v}</div><span>${s}</span></div>`).join("");
+  const sig = Math.abs(R.tr) > R.tc;
+  $("verdict").innerHTML = `<p class="verdict ${sig?"ok":"no"}">${sig?"<b>Significant.</b> |t| = "+Math.abs(R.tr).toFixed(2)+" > "+R.tc.toFixed(3)+", so H<sub>0</sub>: ρ = 0 is rejected":"<b>Not significant.</b> |t| = "+Math.abs(R.tr).toFixed(2)+" ≤ "+R.tc.toFixed(3)+", so H<sub>0</sub>: ρ = 0 is not rejected"} at α = ${R.alpha} (p = ${R.p<0.0001?"<0.0001":R.p.toFixed(4)}, df = ${R.v}). With N = ${R.N}, any |r| below ${R.rc.toFixed(3)} would not be significant.</p>`;
+}
+function tables(R){
+  if (!R) { $("anova").innerHTML = $("coef").innerHTML = $("decomp").innerHTML = ""; return; }
+  const pr = R.SSR / R.SST * 100;
+  $("decomp").innerHTML = `<div style="width:${pr}%;background:var(--sun)">${pr>22?"SSR "+pr.toFixed(1)+"%":""}</div><div style="width:${100-pr}%;background:var(--rain)">${100-pr>22?"SSE "+(100-pr).toFixed(1)+"%":""}</div>`;
+  $("anova-h").textContent = pr >= 50 ? "Rain explains most of the temperature variation" : `Rain explains ${pr.toFixed(0)}% of the temperature variation`;
+  $("anova").innerHTML = `<tr><th>Source</th><th>df</th><th>SS</th><th>MS</th><th>F</th><th>F crit</th></tr>
+   <tr><td>Regression</td><td>1</td><td>${R.SSR.toFixed(3)}</td><td>${R.SSR.toFixed(3)}</td><td>${R.F.toFixed(2)}</td><td>${R.Fc.toFixed(2)}</td></tr>
+   <tr><td>Residual</td><td>${R.v}</td><td>${R.SSE.toFixed(3)}</td><td>${(R.SSE/R.v).toFixed(3)}</td><td></td><td></td></tr>
+   <tr><td>Total</td><td>${R.N-1}</td><td>${R.SST.toFixed(3)}</td><td>${(R.SST/(R.N-1)).toFixed(3)}</td><td></td><td></td></tr>`;
+  $("coef").innerHTML = `<tr><th>Term</th><th>Estimate</th><th>Std. error</th><th>t</th><th>p</th><th>Decision</th></tr>
+   <tr><td>a (intercept)</td><td>${fmt(R.a,4)}</td><td>${R.Sa.toFixed(4)}</td><td>${fmt(R.ta,2)}</td><td>${R.pa<1e-4?"<0.0001":R.pa.toFixed(4)}</td><td>${Math.abs(R.ta)>R.tc?"significant":"not sig."}</td></tr>
+   <tr><td>b (slope)</td><td>${fmt(R.b,5)}</td><td>${R.Sb.toFixed(5)}</td><td>${fmt(R.tb,2)}</td><td>${R.p<1e-4?"<0.0001":R.p.toFixed(4)}</td><td>${Math.abs(R.tb)>R.tc?"significant":"not sig."}</td></tr>
+   <tr><td>S<sub>e</sub> (std. error of estimate)</td><td>${R.Se.toFixed(3)}</td><td colspan="4" style="text-align:left">°C · x̄ = ${R.xb.toFixed(2)} mm · ȳ = ${R.yb.toFixed(2)} °C · S<sub>x</sub> = ${R.Sx.toFixed(2)} · S<sub>y</sub> = ${R.Sy.toFixed(3)}</td></tr>`;
+}
+function months(){
+  $("msec").parentElement.style.gridTemplateColumns = S.mode === "sim" ? "minmax(0,1fr)" : "";
+  if (S.mode === "sim") { $("msec").classList.add("hide"); return; }
+  $("msec").classList.remove("hide");
+  $("months").innerHTML = MONTHS.map((name, i) => {
+    const R = fit(dataPoints(i + 1), S.alpha);
+    if (!R) return `<button class="mrow" data-m="${i+1}"><span>${name}</span><span class="track"></span><span class="v">–</span></button>`;
+    const w = Math.abs(R.r) * 50, left = R.r < 0 ? 50 - w : 50, sig = Math.abs(R.tr) > R.tc;
+    return `<button class="mrow ${i+1===S.month?"on":""}" data-m="${i+1}" aria-label="${name}: r ${R.r.toFixed(2)}"><span>${name}</span><span class="track"><span class="bar" style="left:${left}%;width:${w}%;background:${sig?"var(--sun)":"var(--line)"}"></span><span class="crit" style="left:${50-R.rc*50}%"></span><span class="crit" style="left:${50+R.rc*50}%"></span><span class="mid"></span></span><span class="v">${fmt(R.r,2)}</span></button>`;
+  }).join("");
+}
+$("months").addEventListener("click", e => { const b = e.target.closest(".mrow"); if (!b) return; S.month = +b.dataset.m; S.excl = []; update(); });
+function learn(R){
+  if (!R) { $("learn").innerHTML = ""; return; }
+  const hm = R.tc*R.Se*Math.sqrt(1/R.N), hp = R.tc*R.Se*Math.sqrt(1+1/R.N);
+  const L = [
+    ["Sample size N", `The test uses <span class="formula">t = r√(N−2)/√(1−r²)</span>. More pairs make the same r more convincing: with N = ${R.N} the threshold is |r| > ${R.rc.toFixed(3)}. Shorten the period or try the simulation with N = 10 and watch it rise.`],
+    ["Significance level α", `α = ${R.alpha} gives t<sub>α/2, ${R.v}</sub> = ${R.tc.toFixed(3)}. A smaller α demands stronger evidence and widens both bands, because every limit is ŷ ± t·S<sub>e</sub>·√(…).`],
+    ["Slope and correlation", `<span class="formula">b = r·S<sub>y</sub>/S<sub>x</sub></span>. Here b = ${fmt(R.b,4)} °C/mm, i.e. ${fmt(R.b*10,2)} °C for 10 mm more rain. r has no units; b keeps the units of Y per X.`],
+    ["Least squares", `The line minimises Σe² = SSE = ${R.SSE.toFixed(2)}. It always passes through (x̄, ȳ) and Σe = 0. In "Fit the line yourself", every other line gives a larger SSE.`],
+    ["Variance split", `<span class="formula">SST = SSR + SSE</span>: ${R.SST.toFixed(2)} = ${R.SSR.toFixed(2)} + ${R.SSE.toFixed(2)}. R² = SSR/SST = r², and F = MSR/MSE = t² = ${R.F.toFixed(2)}.`],
+    ["Confidence bands", `At x̄ the mean band is ±${hm.toFixed(2)} °C and a single month ±${hp.toFixed(2)} °C. Both widen away from x̄ because the term (x − x̄)²/Σ(x − x̄)² grows; the "1" under the root makes single predictions much wider.`],
+    ["Outliers and leverage", `Points far from x̄ pull the line hardest. Click the wettest or driest points to exclude them, or add an outlier in the simulation, and see how b and r react.`]
+  ];
+  $("learn").innerHTML = L.map(([h, p]) => `<div><h3>${h}</h3><p>${p}</p></div>`).join("");
+}
+function finding(R){
+  if (!R) { $("finding").textContent = ""; return; }
+  const what = S.mode === "sim" ? "In this simulated sample" : `In İzmir, ${FULL[S.month-1]} ${Math.min(S.y0,S.y1)}–${Math.max(S.y0,S.y1)}`;
+  $("title").textContent = S.mode === "sim" ? "Simulation lab: how sampling shapes a regression" : `Do wetter ${FULL[S.month-1]}s run cooler in İzmir?`;
+  $("finding").innerHTML = `${what}, each extra 10 mm of rain goes with <b>${fmt(R.b*10,2)} °C</b> (r = ${fmt(R.r,2)}, R² = ${(R.r*R.r*100).toFixed(0)}%, ${Math.abs(R.tr)>R.tc?"significant":"not significant"} at α = ${R.alpha}).`;
+}
+function lineCmp(R){
+  if (S.mode !== "line" || !R) return;
+  const used = points().filter(p=>!S.excl.includes(p.id)); let sse = 0; for (const p of used) sse += (p.y - (+S.ma + +S.mb*p.x))**2;
+  const worse = (sse / R.SSE - 1) * 100;
+  $("sse-cmp").className = "verdict " + (worse < 1 ? "ok" : "no");
+  $("sse-cmp").innerHTML = `Your SSE = <b>${sse.toFixed(2)}</b><br>Least squares SSE = <b>${R.SSE.toFixed(2)}</b> (a = ${R.a.toFixed(2)}, b = ${fmt(R.b,4)})<br>${worse<1?"You found the least-squares line.":"Your line is "+worse.toFixed(1)+"% worse."}`;
+}
+
+/* ---------- controls ---------- */
+$("month").innerHTML = MONTHS.map((m, i) => `<option value="${i+1}">${["January","February","March","April","May","June","July","August","September","October","November","December"][i]}</option>`).join("");
+const bind = (id, key, num = true, ev = "input") => $(id).addEventListener(ev, e => { S[key] = e.target.type === "checkbox" ? e.target.checked : (num ? +e.target.value : e.target.value); if (["month","y0","y1","sn","sb","ss","sout"].includes(key)) S.excl = []; update(); });
+[["month","month",true,"change"],["y0","y0"],["y1","y1"],["alpha","alpha",true,"change"],["ma","ma"],["mb","mb"],["sn","sn"],["sb","sb"],["ss","ss"],["sox","sox"],["soy","soy"],["sout","sout",true,"change"],["showres","res",true,"change"],["showsq","sq",true,"change"],["showcb","cb",true,"change"],["showpb","pb",true,"change"]].forEach(a => bind(...a));
+const preset = (a, b) => () => { S.y0 = a; S.y1 = b; S.excl = []; update(); };
+$("p9120").onclick = preset(1991, 2020); $("p6190").onclick = preset(1961, 1990); $("pall").onclick = preset(1929, 2025);
+$("redraw").onclick = () => { S.seed = Math.floor(Math.random() * 1e9); S.excl = []; update(); };
+$("snap").onclick = () => { const R = fit(points().filter(p=>!S.excl.includes(p.id)), S.alpha); if (R) { S.ma = +R.a.toFixed(2); S.mb = +R.b.toFixed(4); } update(); };
+$("flat").onclick = () => { const R = fit(points().filter(p=>!S.excl.includes(p.id)), S.alpha); if (R) { S.ma = +R.yb.toFixed(2); S.mb = 0; } update(); };
+$("reset").onclick = () => { S = structuredClone(DEF); update(); };
+for (const [tab, mode] of [["tab-data","data"],["tab-line","line"],["tab-sim","sim"]]) $(tab).onclick = () => { if ((S.mode === "sim") !== (mode === "sim")) S.excl = []; S.mode = mode; update(); };
+
+function syncControls(){
+  for (const [id, key] of [["month","month"],["y0","y0"],["y1","y1"],["alpha","alpha"],["ma","ma"],["mb","mb"],["sn","sn"],["sb","sb"],["ss","ss"],["sox","sox"],["soy","soy"]]) { const el = $(id); if (el.type === "range" || el.tagName === "SELECT") { if (el.tagName === "SELECT") el.value = id === "alpha" ? (+S[key]).toFixed(2) : S[key]; else el.value = S[key]; } }
+  $("sout").checked = S.sout; $("showres").checked = S.res; $("showsq").checked = S.sq; $("showcb").checked = S.cb; $("showpb").checked = S.pb;
+  $("y0o").textContent = S.y0; $("y1o").textContent = S.y1; $("alphao").textContent = S.alpha;
+  $("mao").textContent = (+S.ma).toFixed(2); $("mbo").textContent = fmt(+S.mb, 4); $("sno").textContent = S.sn; $("sbo").textContent = fmt(+S.sb, 3); $("sso").textContent = (+S.ss).toFixed(2);
+  $("soxo").textContent = S.sox; $("soyo").textContent = (+S.soy).toFixed(1); $("outctl").classList.toggle("hide", !S.sout);
+  $("ctl-data").classList.toggle("hide", S.mode === "sim"); $("ctl-line").classList.toggle("hide", S.mode !== "line"); $("ctl-sim").classList.toggle("hide", S.mode !== "sim");
+  for (const [tab, mode] of [["tab-data","data"],["tab-line","line"],["tab-sim","sim"]]) $(tab).setAttribute("aria-selected", S.mode === mode);
+  $("excl").textContent = S.excl.length ? `Excluded: ${S.excl.map(id => id.startsWith("d") ? id.slice(1) : id).join(", ")}. Click a hollow point to bring it back.` : "Tip: click any point to exclude it from the fit.";
+}
+function update(full = true){
+  syncControls();
+  draw();
+  if (!full) return;
+  const R = fit(points().filter(p => !S.excl.includes(p.id)), S.alpha);
+  kpis(R); tables(R); learn(R); finding(R); lineCmp(R); months(); save();
+}
+update();
+}
+</script>
+</body>
+</html>
