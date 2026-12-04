@@ -1,0 +1,8 @@
+model,train_RMSE,LOOCV_RMSE,train_R2,LOOCV_R2
+Climatology (mean only),1.5444,1.5977,0.0,-0.0702
+OLS  y = a + bx,1.4166,1.5723,0.1587,-0.0364
+Ridge (alpha = 1),1.4167,1.568,0.1586,-0.0307
+"Polynomial, degree 5",1.2811,8.0267,0.312,-26.0103
+"k-nearest neighbours, k = 3",1.1639,1.6305,0.4321,-0.1145
+Random forest,1.0862,1.6408,0.5054,-0.1287
+Gradient boosting,0.6642,1.7315,0.8151,-0.2568

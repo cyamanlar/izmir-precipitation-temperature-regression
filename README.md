@@ -1,6 +1,6 @@
-# Do Wetter Months Run Cooler? Rain–Temperature Regression in İzmir
+# Do Wetter Months Run Cooler? Rain–Temperature Regression and Machine Learning in İzmir
 
-An interactive workbench for learning **simple linear regression** with real climate data: monthly total precipitation (X) and monthly mean air temperature (Y) at **İzmir/Güzelyalı, Türkiye (WMO 17220)**, from NOAA's GHCN-Monthly v4 archive.
+An interactive workbench for learning **simple linear regression**, and for seeing where **machine learning** helps or fails, with real climate data: monthly total precipitation (X) and monthly mean air temperature (Y) at **İzmir/Güzelyalı, Türkiye (WMO 17220)**, from NOAA's GHCN-Monthly v4 archive.
 
 ### ▶ [Open the interactive dashboard](https://cyamanlar.github.io/izmir-precipitation-temperature-regression/)
 
@@ -12,6 +12,7 @@ Regression formulas are easy to compute but hard to *feel*. This project makes e
 - **İzmir data:** pick any month and period; click points to exclude them; switch the significance level. The line, residuals, confidence bands, t-tests and ANOVA all update live.
 - **Fit the line yourself:** move the intercept *a* and slope *b* by hand, see the squared errors as squares, and compare your SSE with the least-squares solution.
 - **Simulation lab:** set the true slope β, noise σ and sample size N, add an outlier, and watch how significance appears or disappears.
+- **ML lab:** fit polynomial, k-nearest-neighbour and regression-tree models of increasing flexibility, and compare their training error with honest leave-one-out error and with the classical line.
 
 ## 📈 Case study: April, 1991–2020 (WMO climate normal, N = 30)
 
@@ -31,6 +32,16 @@ Regression formulas are easy to compute but hard to *feel*. This project makes e
 The relationship changes with the season; in 1991–2020 it is strongest in June and August, when even a little summer rain means a cloudier, cooler month:
 
 ![Correlation by month](figures/monthly_correlation.png)
+
+## 🤖 Machine learning extension
+Does machine learning beat the classical regression? `scripts/ml_extension.py` tests this in two ways ([full write-up](docs/ML_AND_FLOOD_MODELLING.md)):
+
+1. **Small sample (April 1991–2020, N = 30), leave-one-out cross-validation.** Random forest, gradient boosting, kNN and polynomial models all have lower *training* error but higher *honest* error than OLS. The OLS slope is significant, yet it beats "always predict the mean" by only about 2% out of sample: significance is not predictive skill.
+2. **Full record (1929–2026, 8 predictors), train 1929–2005 → test 2006–2026.** Adding persistence and season cuts the error from 2.05 °C (climatology) to 1.50 °C (+47% skill). Forests, boosting and a neural network are not better than multiple linear regression, and all models under-predict the recent warming (the test years are 1.44 °C warmer than the training climatology), because tree models cannot extrapolate a trend.
+
+![ML comparison](figures/ml_full_record_comparison.png)
+
+**Link to flood modelling.** The same toolkit (least-squares losses, cross-validation, prediction intervals, feature importance) underlies ML rainfall–runoff models (LSTMs), flood susceptibility mapping (random forest / XGBoost), CNN flood-depth emulators and ML bias correction of reanalysis rainfall. The write-up summarises the literature and lists next projects.
 
 ## 🔧 Methods
 - Means and standard deviations (divisor N); Pearson r and its test `t = r√(N−2)/√(1−r²)`
@@ -58,9 +69,11 @@ The original measurements are made by the Turkish State Meteorological Service (
 ├── src/regression_stats.py           regression, tests, ANOVA, confidence bands
 ├── scripts/fetch_data.py             re-download the data from NOAA
 ├── scripts/run_regression.py         April 1991–2020 case study → results/ and figures/
+├── scripts/ml_extension.py           ML vs classical regression experiments
 ├── scripts/build_dashboard.py        embed the data into the dashboard
 ├── dashboard/template.html           dashboard source (plain HTML + JavaScript, no build tools)
 ├── docs/index.html                   built dashboard, served by GitHub Pages
+├── docs/ML_AND_FLOOD_MODELLING.md    ML extension and links to flood modelling
 ├── results/                          summary, ANOVA and confidence-limit tables (CSV)
 └── figures/                          figures
 ```
@@ -70,9 +83,10 @@ The original measurements are made by the Turkish State Meteorological Service (
 pip install -r requirements.txt
 python scripts/fetch_data.py        # optional: refresh the data
 python scripts/run_regression.py
+python scripts/ml_extension.py
 python scripts/build_dashboard.py   # rebuild docs/index.html
 ```
 The dashboard is a single self-contained HTML file: open `docs/index.html` in a browser, no server needed.
 
 ## 🔭 Ideas for extension
-Multiple regression with circulation indices, detrended anomalies, robust or LOWESS regression, other stations (e.g. Sinop on the Black Sea coast), and compound drought–heat analysis.
+ML bias correction of ERA5 rainfall against gauges, an LSTM rainfall–runoff model, a flood-depth emulator, prediction intervals by quantile regression or conformal prediction, circulation indices as predictors, and other stations (e.g. Sinop on the Black Sea coast).

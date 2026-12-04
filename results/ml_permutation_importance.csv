@@ -1,0 +1,9 @@
+feature,RMSE_increase_mean,RMSE_increase_sd
+T_anom_lag1,0.0952,0.0316
+P_anom_x_cos,0.06,0.0204
+P_anom,0.0129,0.0127
+years_since_1929,0.0075,0.0035
+month_sin,0.0001,0.0006
+month_cos,0.0,0.0
+P_anom_x_sin,-0.0015,0.002
+P_anom_lag1,-0.0015,0.0026

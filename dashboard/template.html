@@ -87,6 +87,7 @@ h2{font-size:clamp(22px,2.4vw,28px);margin-bottom:10px}
 footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 footer a{color:var(--rain)}
 .hide{display:none!important}
+.fig#fig2>svg text{font-size:12px}
 @media(max-width:900px){.grid,.two{grid-template-columns:minmax(0,1fr)}.fig{min-height:380px}}
 @media(max-width:600px){.fig{min-height:320px}table{font-size:13px}th,td{padding:6px 4px}}
 @media(prefers-reduced-motion:no-preference){.fig line.res,.fig rect.sq{transition:opacity .2s}}
@@ -101,6 +102,7 @@ footer a{color:var(--rain)}
     <button role="tab" id="tab-data" aria-selected="true">İzmir data</button>
     <button role="tab" id="tab-line" aria-selected="false">Fit the line yourself</button>
     <button role="tab" id="tab-sim" aria-selected="false">Simulation lab</button>
+    <button role="tab" id="tab-ml" aria-selected="false">ML lab</button>
   </div>
 </div></header>
 
@@ -108,7 +110,7 @@ footer a{color:var(--rain)}
   <div class="grid">
     <div>
       <div class="fig" id="fig"><svg id="plot" role="img" aria-label="Scatter plot with regression line"></svg></div>
-      <div class="legend">
+      <div class="legend" id="legend">
         <span><i style="background:var(--rain)"></i>observation (click to exclude)</span>
         <span><i style="background:var(--sun)"></i>least-squares line</span>
         <span><i style="background:var(--band1)"></i>confidence band, mean μ<sub>Y|x</sub></span>
@@ -117,6 +119,11 @@ footer a{color:var(--rain)}
       </div>
       <div class="kpis" id="kpis"></div>
       <div id="verdict"></div>
+      <div id="mlbox" class="hide" style="margin-top:14px">
+        <h3 id="mlh" style="font-size:18px;margin-bottom:6px">Training error keeps falling; honest error does not</h3>
+        <div class="fig" id="fig2" style="min-height:230px"><svg id="cx" role="img" aria-label="Training and cross-validation error versus model complexity"></svg></div>
+        <div class="legend"><span><i style="background:var(--line)"></i>training RMSE</span><span><i style="background:var(--coral)"></i>leave-one-out RMSE</span><span><i style="background:var(--sun)"></i>OLS leave-one-out RMSE</span></div>
+      </div>
     </div>
 
     <aside class="panel">
@@ -146,6 +153,13 @@ footer a{color:var(--rain)}
         <div class="ctl" id="outctl"><label for="sox">Outlier at x <output id="soxo"></output></label><input type="range" id="sox" min="0" max="200" value="180"><label for="soy">and y <output id="soyo"></output></label><input type="range" id="soy" min="8" max="26" step="0.1" value="22"></div>
       </div>
 
+      <div id="ctl-ml" class="hide">
+        <h3>Machine-learning model</h3>
+        <div class="ctl"><label for="mlm">Model family</label>
+          <select id="mlm"><option value="poly">Polynomial regression</option><option value="knn">k-nearest neighbours</option><option value="tree">Regression tree</option></select></div>
+        <div class="ctl"><label for="mlc" id="mlcl">Complexity <output id="mlco"></output></label><input type="range" id="mlc" min="1" max="8" value="3"><small id="mlch"></small></div>
+        <p class="note" style="margin-top:0">Every model is scored by leave-one-out cross-validation: each point is predicted by a model that never saw it. The dashed line is the classical least-squares line.</p>
+      </div>
       <h3 style="margin-top:6px">Test settings</h3>
       <div class="ctl"><label for="alpha">Significance level α <output id="alphao"></output></label>
         <select id="alpha"><option value="0.10">0.10 (90% confidence)</option><option value="0.05" selected>0.05 (95% confidence)</option><option value="0.01">0.01 (99% confidence)</option></select></div>
@@ -218,8 +232,19 @@ function fit(P, alpha){
           tc,p:pT(tr,v),pa:pT(a/Sa,v),F,pF:pF(F,1,v),Fc:tc*tc,rc:tc/Math.sqrt(v+tc*tc),alpha};
 }
 
+/* ---------- machine-learning models (1 predictor) ---------- */
+function solve(A, b){const n=b.length;A=A.map((r,i)=>r.concat(b[i]));for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];const d=A[c][c]||1e-12;for(let r=0;r<n;r++){if(r===c)continue;const f=A[r][c]/d;for(let k=c;k<=n;k++)A[r][k]-=f*A[c][k]}}return A.map((r,i)=>r[n]/(r[i]||1e-12))}
+function trainPoly(P, deg){const mx=P.reduce((s,p)=>s+p.x,0)/P.length,sx=Math.sqrt(P.reduce((s,p)=>s+(p.x-mx)**2,0)/P.length)||1;const f=x=>{const z=(x-mx)/sx;return Array.from({length:deg+1},(_,k)=>z**k)};const A=Array.from({length:deg+1},()=>Array(deg+1).fill(0)),b=Array(deg+1).fill(0);for(const p of P){const v=f(p.x);for(let i=0;i<=deg;i++){b[i]+=v[i]*p.y;for(let j=0;j<=deg;j++)A[i][j]+=v[i]*v[j]}}for(let i=1;i<=deg;i++)A[i][i]+=1e-8;const w=solve(A,b);return x=>f(x).reduce((s,v,i)=>s+v*w[i],0)}
+function trainKnn(P, k){const Q=P.slice();k=Math.min(k,Q.length);return x=>{const d=Q.map(p=>[Math.abs(p.x-x),p.y]).sort((a,b)=>a[0]-b[0]);let s=0;for(let i=0;i<k;i++)s+=d[i][1];return s/k}}
+function trainTree(P, depth){const grow=(Q,dl)=>{const m=Q.reduce((s,p)=>s+p.y,0)/Q.length;if(dl===0||Q.length<4)return{m};const S=Q.slice().sort((a,b)=>a.x-b.x);let best=null,tot=S.reduce((s,p)=>s+p.y,0),l=0;for(let i=1;i<S.length;i++){l+=S[i-1].y;if(S[i].x===S[i-1].x||i<2||S.length-i<2)continue;const r=tot-l,sse=-(l*l/i+r*r/(S.length-i));if(!best||sse<best.sse)best={sse,i,t:(S[i].x+S[i-1].x)/2}}if(!best)return{m};return{t:best.t,L:grow(S.slice(0,best.i),dl-1),R:grow(S.slice(best.i),dl-1)}};const root=grow(P,depth);return x=>{let n=root;while(n.t!==undefined)n=x<=n.t?n.L:n.R;return n.m}}
+const ML = {poly:{name:"Polynomial",lab:"Degree",min:1,max:8,train:trainPoly,help:"Degree 1 is the ordinary regression line; higher degrees bend to follow individual points."},
+            knn:{name:"k-nearest neighbours",lab:"Neighbours k",min:1,max:20,train:trainKnn,help:"Small k copies single years (low bias, high variance); large k averages towards the mean.",rev:true},
+            tree:{name:"Regression tree",lab:"Tree depth",min:1,max:6,train:trainTree,help:"Each extra level splits the rain axis again; deep trees memorise the sample."}};
+function scoreModel(P, train, c){const f=train(P,c);let tr=0;for(const p of P)tr+=(p.y-f(p.x))**2;let cv=0;for(let i=0;i<P.length;i++){const g=train(P.filter((_,j)=>j!==i),c);cv+=(P[i].y-g(P[i].x))**2}return{train:Math.sqrt(tr/P.length),cv:Math.sqrt(cv/P.length),f}}
+function olsCv(P){return scoreModel(P,(Q)=>{const R=fit(Q,0.05);return R?x=>R.a+R.b*x:()=>Q.reduce((s,p)=>s+p.y,0)/Q.length},0)}
+
 /* ---------- state ---------- */
-const DEF = {mode:"data",month:4,y0:1991,y1:2020,alpha:0.05,excl:[],ma:16.5,mb:0,sn:30,sb:-0.02,ss:1.4,seed:7,sout:false,sox:180,soy:22,res:true,sq:false,cb:true,pb:true};
+const DEF = {mlm:"poly",mlc:3,mode:"data",month:4,y0:1991,y1:2020,alpha:0.05,excl:[],ma:16.5,mb:0,sn:30,sb:-0.02,ss:1.4,seed:7,sout:false,sox:180,soy:22,res:true,sq:false,cb:true,pb:true};
 let S = structuredClone(DEF);
 try { const saved = JSON.parse(localStorage.getItem("regbench") || "null"); if (saved) S = Object.assign(S, saved); } catch (e) {}
 const save = () => { try { localStorage.setItem("regbench", JSON.stringify(S)); } catch (e) {} };
@@ -245,7 +270,13 @@ function draw(){
   for (const v of nice(ymin, ymax, small ? 4 : 7)) g += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
   g += `<text x="${(m.l+W-m.r)/2}" y="${H-6}" text-anchor="middle">${small?"Precipitation (mm)":"X: monthly total precipitation (mm)"}</text>`;
   g += `<text transform="translate(14 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle">${small?"Temp. (°C)":"Y: monthly mean temperature (°C)"}</text>`;
-  if (R) {
+  if (R && S.mode === "ml") {
+    const M = ML[S.mlm], f = M.train(used, Math.min(+S.mlc, M.max)), xs = Array.from({length: 241}, (_, i) => i / 240 * xmax);
+    const clamp = v => Math.max(m.t, Math.min(H - m.b, v));
+    g += `<line x1="${X(0)}" x2="${X(xmax)}" y1="${Y(R.a)}" y2="${Y(R.a+R.b*xmax)}" stroke="var(--sun)" stroke-width="2" stroke-dasharray="6 5"/>`;
+    g += `<path d="M${xs.map(x => X(x) + "," + clamp(Y(f(x)))).join("L")}" fill="none" stroke="var(--coral)" stroke-width="3"/>`;
+  }
+  if (R && S.mode !== "ml") {
     const xs = Array.from({length: 61}, (_, i) => i / 60 * xmax);
     const band = (k) => { const up = xs.map(x => [X(x), Y(R.a + R.b*x + R.tc*R.Se*Math.sqrt(k+1/R.N+(x-R.xb)**2/R.Sxx))]); const dn = xs.map(x => [X(x), Y(R.a + R.b*x - R.tc*R.Se*Math.sqrt(k+1/R.N+(x-R.xb)**2/R.Sxx))]).reverse(); return "M" + up.concat(dn).map(p => p.join(",")).join("L") + "Z"; };
     if (S.pb) g += `<path d="${band(1)}" fill="var(--band2)"/>`;
@@ -253,7 +284,7 @@ function draw(){
     g += `<line x1="${X(R.xb)}" x2="${X(R.xb)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="${X(R.xb)+5}" y="${m.t+14}">x̄</text>`;
   }
   const la = S.mode === "line" ? +S.ma : R && R.a, lb = S.mode === "line" ? +S.mb : R && R.b;
-  if (la != null) {
+  if (la != null && S.mode !== "ml") {
     for (const p of used) {
       const yh = la + lb * p.x, x = X(p.x);
       if (S.sq) { const s = Math.abs(Y(p.y) - Y(yh)); g += `<rect class="sq" x="${p.y>yh?x:x-s}" y="${Math.min(Y(p.y),Y(yh))}" width="${s}" height="${s}" fill="var(--coral)" opacity=".13" stroke="var(--coral)" stroke-opacity=".4"/>`; }
@@ -271,6 +302,7 @@ function draw(){
   return R;
 }
 const ro = new ResizeObserver(() => update(false)); ro.observe($("fig"));
+const ro2 = new ResizeObserver(() => { if (S.mode === "ml") update(); }); ro2.observe($("fig2"));
 svg.addEventListener("click", e => { const id = e.target.dataset && e.target.dataset.id; if (!id) return; S.excl = S.excl.includes(id) ? S.excl.filter(k => k !== id) : S.excl.concat(id); update(); });
 
 /* ---------- panels ---------- */
@@ -317,9 +349,36 @@ function learn(R){
     ["Least squares", `The line minimises Σe² = SSE = ${R.SSE.toFixed(2)}. It always passes through (x̄, ȳ) and Σe = 0. In "Fit the line yourself", every other line gives a larger SSE.`],
     ["Variance split", `<span class="formula">SST = SSR + SSE</span>: ${R.SST.toFixed(2)} = ${R.SSR.toFixed(2)} + ${R.SSE.toFixed(2)}. R² = SSR/SST = r², and F = MSR/MSE = t² = ${R.F.toFixed(2)}.`],
     ["Confidence bands", `At x̄ the mean band is ±${hm.toFixed(2)} °C and a single month ±${hp.toFixed(2)} °C. Both widen away from x̄ because the term (x − x̄)²/Σ(x − x̄)² grows; the "1" under the root makes single predictions much wider.`],
+    ["Machine learning", `ML models (polynomials, k-nearest neighbours, trees, forests, neural networks) are flexible versions of the same idea: learn ŷ = f(x) by minimising squared error. Flexibility lowers the training error but not always the error on unseen data. Judge every model by cross-validation, as in the ML lab.`],
     ["Outliers and leverage", `Points far from x̄ pull the line hardest. Click the wettest or driest points to exclude them, or add an outlier in the simulation, and see how b and r react.`]
   ];
   $("learn").innerHTML = L.map(([h, p]) => `<div><h3>${h}</h3><p>${p}</p></div>`).join("");
+}
+const LEG = document.getElementById("legend").innerHTML;
+function mlPanel(R){
+  $("mlbox").classList.toggle("hide", S.mode !== "ml");
+  $("legend").innerHTML = S.mode === "ml" ? `<span><i style="background:var(--rain)"></i>observation (click to exclude)</span><span><i style="background:var(--coral)"></i>${ML[S.mlm].name} fit</span><span><i style="background:var(--sun)"></i>least-squares line (OLS)</span>` : LEG;
+  if (S.mode !== "ml" || !R) return;
+  const used = points().filter(p => !S.excl.includes(p.id)), M = ML[S.mlm], c = Math.min(+S.mlc, M.max);
+  const cur = scoreModel(used, M.train, c), ols = olsCv(used);
+  const clim = Math.sqrt(used.reduce((s, p, i) => { const o = used.filter((_, j) => j !== i); const mu = o.reduce((a, q) => a + q.y, 0) / o.length; return s + (p.y - mu) ** 2; }, 0) / used.length);
+  $("kpis").innerHTML = [["train",`${M.name} training RMSE`,cur.train.toFixed(2)+" °C","error on the data it learned"],["cv",`${M.name} LOOCV RMSE`,cur.cv.toFixed(2)+" °C","error on unseen years"],["ols","OLS LOOCV RMSE",ols.cv.toFixed(2)+" °C","classical regression line"],["clim","Climatology LOOCV RMSE",clim.toFixed(2)+" °C","always predict the mean"]]
+    .map(([id,l,v,s]) => `<div class="kpi ${id==="cv"?"hot":""}"><span>${l}</span><div class="big">${v}</div><span>${s}</span></div>`).join("");
+  const gap = cur.cv - cur.train, win = cur.cv < ols.cv;
+  $("verdict").innerHTML = `<p class="verdict ${win?"ok":"no"}">${win?`<b>${M.name} beats OLS</b> on unseen years (${cur.cv.toFixed(3)} vs ${ols.cv.toFixed(3)} °C).`:`<b>OLS is still better</b> on unseen years (${ols.cv.toFixed(3)} vs ${cur.cv.toFixed(3)} °C).`} The gap between honest and training error is ${gap.toFixed(2)} °C${gap>0.3?": the model is memorising noise (overfitting)":""}. ${ols.cv>0.97*clim?`Even the regression line barely beats always predicting the mean (${ols.cv.toFixed(3)} vs ${clim.toFixed(3)} °C): a significant slope is not the same as useful predictive skill.`:""}</p>`;
+  const cs = Array.from({length: M.max - M.min + 1}, (_, i) => M.min + i), sc = cs.map(k => scoreModel(used, M.train, k));
+  const sv = $("cx"), W = sv.clientWidth, H = sv.clientHeight; if (!W || !H) return;
+  const mg = {l: 46, r: 14, t: 12, b: 34}, ymax = Math.min(Math.max(...sc.map(q => q.cv), ols.cv) * 1.08, ols.cv * 3), ymin = Math.min(...sc.map(q => q.train)) * 0.9;
+  const X = k => mg.l + (k - M.min) / Math.max(1, M.max - M.min) * (W - mg.l - mg.r), Y = v => mg.t + (1 - (Math.min(v, ymax) - ymin) / (ymax - ymin)) * (H - mg.t - mg.b);
+  let g = ""; for (const k of cs) g += `<text x="${X(k)}" y="${H-mg.b+16}" text-anchor="middle">${k}</text>`;
+  const st = [0.1, 0.25, 0.5, 1, 2, 5].find(q => (ymax - ymin) / q <= 6) || 10;
+  for (let v = Math.ceil(ymin / st) * st; v <= ymax; v += st) g += `<line x1="${mg.l}" x2="${W-mg.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${mg.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(2)}</text>`;
+  g += `<text x="${(mg.l+W-mg.r)/2}" y="${H-4}" text-anchor="middle">${M.lab}${M.rev?" (left = more flexible)":" (right = more flexible)"}</text>`;
+  g += `<line x1="${mg.l}" x2="${W-mg.r}" y1="${Y(ols.cv)}" y2="${Y(ols.cv)}" stroke="var(--sun)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  g += `<path d="M${sc.map((q, i) => X(cs[i]) + "," + Y(q.train)).join("L")}" fill="none" stroke="var(--mute)" stroke-width="2"/>`;
+  g += `<path d="M${sc.map((q, i) => X(cs[i]) + "," + Y(q.cv)).join("L")}" fill="none" stroke="var(--coral)" stroke-width="2.5"/>`;
+  sc.forEach((q, i) => { g += `<circle cx="${X(cs[i])}" cy="${Y(q.cv)}" r="${cs[i]===c?6:3.5}" fill="var(--coral)"/>`; });
+  sv.innerHTML = g;
 }
 function finding(R){
   if (!R) { $("finding").textContent = ""; return; }
@@ -338,14 +397,14 @@ function lineCmp(R){
 /* ---------- controls ---------- */
 $("month").innerHTML = MONTHS.map((m, i) => `<option value="${i+1}">${["January","February","March","April","May","June","July","August","September","October","November","December"][i]}</option>`).join("");
 const bind = (id, key, num = true, ev = "input") => $(id).addEventListener(ev, e => { S[key] = e.target.type === "checkbox" ? e.target.checked : (num ? +e.target.value : e.target.value); if (["month","y0","y1","sn","sb","ss","sout"].includes(key)) S.excl = []; update(); });
-[["month","month",true,"change"],["y0","y0"],["y1","y1"],["alpha","alpha",true,"change"],["ma","ma"],["mb","mb"],["sn","sn"],["sb","sb"],["ss","ss"],["sox","sox"],["soy","soy"],["sout","sout",true,"change"],["showres","res",true,"change"],["showsq","sq",true,"change"],["showcb","cb",true,"change"],["showpb","pb",true,"change"]].forEach(a => bind(...a));
+[["mlm","mlm",false,"change"],["mlc","mlc"],["month","month",true,"change"],["y0","y0"],["y1","y1"],["alpha","alpha",true,"change"],["ma","ma"],["mb","mb"],["sn","sn"],["sb","sb"],["ss","ss"],["sox","sox"],["soy","soy"],["sout","sout",true,"change"],["showres","res",true,"change"],["showsq","sq",true,"change"],["showcb","cb",true,"change"],["showpb","pb",true,"change"]].forEach(a => bind(...a));
 const preset = (a, b) => () => { S.y0 = a; S.y1 = b; S.excl = []; update(); };
 $("p9120").onclick = preset(1991, 2020); $("p6190").onclick = preset(1961, 1990); $("pall").onclick = preset(1929, 2025);
 $("redraw").onclick = () => { S.seed = Math.floor(Math.random() * 1e9); S.excl = []; update(); };
 $("snap").onclick = () => { const R = fit(points().filter(p=>!S.excl.includes(p.id)), S.alpha); if (R) { S.ma = +R.a.toFixed(2); S.mb = +R.b.toFixed(4); } update(); };
 $("flat").onclick = () => { const R = fit(points().filter(p=>!S.excl.includes(p.id)), S.alpha); if (R) { S.ma = +R.yb.toFixed(2); S.mb = 0; } update(); };
 $("reset").onclick = () => { S = structuredClone(DEF); update(); };
-for (const [tab, mode] of [["tab-data","data"],["tab-line","line"],["tab-sim","sim"]]) $(tab).onclick = () => { if ((S.mode === "sim") !== (mode === "sim")) S.excl = []; S.mode = mode; update(); };
+for (const [tab, mode] of [["tab-data","data"],["tab-line","line"],["tab-sim","sim"],["tab-ml","ml"]]) $(tab).onclick = () => { if ((S.mode === "sim") !== (mode === "sim")) S.excl = []; S.mode = mode; update(); };
 
 function syncControls(){
   for (const [id, key] of [["month","month"],["y0","y0"],["y1","y1"],["alpha","alpha"],["ma","ma"],["mb","mb"],["sn","sn"],["sb","sb"],["ss","ss"],["sox","sox"],["soy","soy"]]) { const el = $(id); if (el.type === "range" || el.tagName === "SELECT") { if (el.tagName === "SELECT") el.value = id === "alpha" ? (+S[key]).toFixed(2) : S[key]; else el.value = S[key]; } }
@@ -354,7 +413,9 @@ function syncControls(){
   $("mao").textContent = (+S.ma).toFixed(2); $("mbo").textContent = fmt(+S.mb, 4); $("sno").textContent = S.sn; $("sbo").textContent = fmt(+S.sb, 3); $("sso").textContent = (+S.ss).toFixed(2);
   $("soxo").textContent = S.sox; $("soyo").textContent = (+S.soy).toFixed(1); $("outctl").classList.toggle("hide", !S.sout);
   $("ctl-data").classList.toggle("hide", S.mode === "sim"); $("ctl-line").classList.toggle("hide", S.mode !== "line"); $("ctl-sim").classList.toggle("hide", S.mode !== "sim");
-  for (const [tab, mode] of [["tab-data","data"],["tab-line","line"],["tab-sim","sim"]]) $(tab).setAttribute("aria-selected", S.mode === mode);
+  { const M = ML[S.mlm]; const el = $("mlc"); el.min = M.min; el.max = M.max; if (+S.mlc > M.max) S.mlc = M.max; if (+S.mlc < M.min) S.mlc = M.min; el.value = S.mlc; $("mlm").value = S.mlm;
+    $("mlcl").firstChild.textContent = M.lab + " "; $("mlco").textContent = S.mlc; $("mlch").textContent = M.help; $("ctl-ml").classList.toggle("hide", S.mode !== "ml"); }
+  for (const [tab, mode] of [["tab-data","data"],["tab-line","line"],["tab-sim","sim"],["tab-ml","ml"]]) $(tab).setAttribute("aria-selected", S.mode === mode);
   $("excl").textContent = S.excl.length ? `Excluded: ${S.excl.map(id => id.startsWith("d") ? id.slice(1) : id).join(", ")}. Click a hollow point to bring it back.` : "Tip: click any point to exclude it from the fit.";
 }
 function update(full = true){
@@ -362,7 +423,7 @@ function update(full = true){
   draw();
   if (!full) return;
   const R = fit(points().filter(p => !S.excl.includes(p.id)), S.alpha);
-  kpis(R); tables(R); learn(R); finding(R); lineCmp(R); months(); save();
+  kpis(R); tables(R); learn(R); finding(R); lineCmp(R); months(); mlPanel(R); save();
 }
 update();
 }

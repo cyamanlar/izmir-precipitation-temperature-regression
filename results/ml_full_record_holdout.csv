@@ -1,0 +1,9 @@
+model,n_features,train_RMSE,test_RMSE,test_MAE,test_bias,skill_vs_climatology,test_R2
+Climatology (anomaly = 0),1,1.4792,2.0524,1.7011,-1.4436,0.0,-0.9791
+"OLS, rain only",1,1.4689,2.0792,1.7532,-1.4904,-0.0263,-1.0311
+Multiple linear regression,8,1.3395,1.5006,1.198,-0.6043,0.4654,-0.058
+Ridge regression,8,1.3395,1.5028,1.1997,-0.6112,0.4638,-0.0611
+k-nearest neighbours (k = 25),8,1.3193,1.6137,1.2954,-0.8303,0.3818,-0.2234
+Random forest,8,1.1163,1.5293,1.1917,-0.5697,0.4448,-0.0988
+Gradient boosting,8,1.0396,1.545,1.2071,-0.5268,0.4333,-0.1215
+Neural network (MLP 16-8),8,1.306,1.5876,1.2991,-0.5735,0.4017,-0.1842
